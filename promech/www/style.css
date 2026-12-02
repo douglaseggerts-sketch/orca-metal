@@ -142,3 +142,4 @@ optgroup{font-style:normal}
 .arow:first-of-type{border-top-left-radius:8px;border-top-right-radius:8px}
 .arow .mono{color:var(--accent);white-space:nowrap}
 .nav button{font-size:10.5px}
+[hidden]{display:none!important}

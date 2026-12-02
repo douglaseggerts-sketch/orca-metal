@@ -295,17 +295,18 @@ function vLeads(){
   let list;
   if(lfilter==='aprovar')list=L.filter(l=>l.status==='sugerido');
   else if(lfilter==='hoje')list=L.filter(leadHoje);
-  else if(lfilter==='andamento')list=L.filter(l=>ATIVO.indexOf(l.status)>=0||l.status==='aprovado');
+  else if(lfilter==='primeiro'||lfilter==='andamento')list=L.filter(l=>l.status==='aprovado');
+  else if(lfilter==='acomp')list=L.filter(l=>ATIVO.indexOf(l.status)>=0);
   else list=L.filter(l=>l.status!=='descartado'&&l.status!=='excluido');
   list=list.filter(inR).slice().sort((a,b)=>{if(lsort==='perto'){const A=dist(a),B=dist(b);return (A==null?1e9:A)-(B==null?1e9:B)}return (a.prox||'9').localeCompare(b.prox||'9')});
   const chip=(k,t)=>`<button class="chip" data-act="lfilter" data-f="${k}" aria-pressed="${lfilter===k}">${t}</button>`;
-  const empty={aprovar:'Nenhuma empresa esperando aprovação.',hoje:'Nada para hoje. Aprove empresas em A aprovar.',andamento:'Nenhuma conversa em andamento.',todos:'Nenhuma empresa na lista.'}[lfilter];
+  const empty={aprovar:'Nenhuma empresa esperando aprovação.',hoje:'Nada para hoje. Aprove empresas em A aprovar.',primeiro:'Nenhuma empresa aprovada esperando o 1º contato.',acomp:'Nenhuma empresa em acompanhamento.',todos:'Nenhuma empresa na lista.'}[lfilter]||'Nenhuma empresa aqui.';
   return `<div><h1>Prospecção</h1><p class="sub">Você aprova quem recebe mensagem. Mande umas 3 por dia.</p></div>
   <div class="stats4"><div class="stat"><span>Aprovar</span><b>${nAp}</b></div><div class="stat"><span>Hoje</span><b>${nHo}</b></div><div class="stat"><span>Conversa</span><b>${nCv}</b></div><div class="stat"><span>Clientes</span><b>${nCl}</b></div></div>
   <div class="sortbar"><span>Ordem:</span><button class="chip sm" data-act="lsort" data-s="perto" aria-pressed="${lsort==='perto'}">Mais perto de casa</button><button class="chip sm" data-act="lsort" data-s="prio" aria-pressed="${lsort==='prio'}">Prioridade</button></div>
   <div class="sortbar"><span>Tipo:</span><select id="ltipo" class="tiposel">${TIPOS.map(([k,t])=>`<option value="${k}"${ltipo===k?' selected':''}>${t} (${L.filter(l=>l.status!=='excluido'&&l.status!=='descartado'&&(k==='todos'||tipoDe(l)===k)).length})</option>`).join('')}</select></div>
   <div class="sortbar"><span>Raio:</span>${[10,25,50,100,999].map(r=>`<button class="chip sm" data-act="lraio" data-r="${r}" aria-pressed="${raio===r}">${r>=999?'Todos':r+' km'}</button>`).join('')}</div>
-  <div class="chips">${chip('aprovar','A aprovar')}${chip('hoje','Hoje')}${chip('andamento','Em andamento')}${chip('todos','Todas')}</div>
+  <div class="chips">${chip('aprovar','A aprovar')}${chip('hoje','Hoje')}${chip('primeiro','1º contato')}${chip('acomp','Acompanhamento')}${chip('todos','Todas')}</div>
   <div class="list">${list.length?list.map(l=>{
     const late=l.prox&&l.prox<today()&&ATIVO.indexOf(l.status)>=0;
     return `<div class="lead${late?' soon':''}">
@@ -316,7 +317,8 @@ function vLeads(){
     <button class="lhead ltags" data-act="lead" data-id="${l.id}">
     <span class="tags"><span class="pill l-${l.status}">${LST[l.status]}</span>${l.prox&&ATIVO.indexOf(l.status)>=0?`<span class="pill ${late?'soon':'ok'}">Retomar ${dbr(l.prox)}</span>`:''}</span></button>
     ${l.status==='sugerido'?`<div class="lact"><button class="btn sm" data-act="lapr" data-id="${l.id}">Aprovar</button><button class="btn sm alt" data-act="ldesc" data-id="${l.id}">Descartar</button></div>`:
-      l.status==='aprovado'||leadHoje(l)?`<div class="lact"><button class="btn sm" data-act="lead" data-id="${l.id}">Enviar mensagem</button></div>`:''}
+      l.status==='aprovado'&&lfilter!=='acomp'?`<div class="lact"><button class="btn sm" data-act="lead" data-id="${l.id}">Enviar 1º contato</button></div>`:
+      lfilter==='hoje'&&leadHoje(l)?`<div class="lact"><button class="btn sm" data-act="lead" data-id="${l.id}">Enviar retorno</button></div>`:''}
     </div>`}).join(''):`<div class="empty">${empty}</div>`}</div>
   ${L.some(l=>l.status==='excluido')?`<p class="note">${L.filter(l=>l.status==='excluido').length} na lista Não contatar (veja em Ajustes).</p>`:''}
   ${lfilter==='todos'&&L.some(l=>l.status==='descartado')?`<p class="note">${L.filter(l=>l.status==='descartado').length} descartadas ficam escondidas. <button class="ghost" data-act="lrest">Trazer de volta para aprovação</button></p>`:''}
@@ -325,13 +327,15 @@ function vLeads(){
 function leadSheet(id){
   const l=id?db.leads.find(x=>x.id===id):{empresa:'',cidade:'',fone:'',seg:'',motivo:'',msg:'serr',status:'sugerido',prox:'',obs:'',hist:[]};editLead=id||null;
   const podeEnviar=id&&['sugerido','descartado','excluido'].indexOf(l.status)<0;
+  const jaEnv=ATIVO.indexOf(l.status)>=0||l.status==='cliente';const ultEnv=(l.hist||[]).slice().reverse().find(h=>/^(WhatsApp|Ligação)/.test(h.t||''));
   const mk=l.status==='aprovado'||l.status==='sugerido'?(l.msg||'serr'):'follow';
   const o=sheet(`<h3>${id?esc(l.empresa):'Nova empresa'}</h3>
   ${id&&l.status==='sugerido'?'<div class="warn">Aguardando sua aprovação. Aprove para liberar o envio.</div>':''}
   ${id&&l.status==='excluido'?'<div class="warn">Esta empresa está na lista Não contatar.</div>':''}
   ${id?`<div class="actions"><button class="btn alt" data-act="glink" data-id="${l.id}">Google Maps</button><button class="btn alt" data-act="slink" data-id="${l.id}">Instagram / Facebook</button></div>`:''}
   ${id&&!l.fone?'<p class="note">Sem telefone. Ache o WhatsApp no Instagram ou Facebook da empresa, preencha o campo Telefone e salve.</p>':''}
-  ${podeEnviar?`<div class="card form">
+  ${podeEnviar&&jaEnv?`<div class="warn">Já contatada${ultEnv?' em '+dbr(ultEnv.d)+' ('+esc(ultEnv.t)+')':''}. Para não mandar de novo sem querer, o envio fica escondido.</div><div class="actions"><button class="btn alt wide" data-act="lshow">Mandar nova mensagem</button></div>`:''}
+  ${podeEnviar?`<div class="card form" id="ld-send"${jaEnv?' hidden':''}>
     <label>Mensagem<select id="ld-tpl">${Object.keys(MSGN).map(k=>`<option value="${k}"${k===mk?' selected':''}>${MSGN[k]}</option>`).join('')}</select></label>
     <textarea id="ld-txt" style="min-height:170px">${esc(fillMsg(mk,l))}</textarea>
     <div class="actions">${l.fone?`<button class="btn wide" data-act="lwa">${isCel(l.fone)?'Abrir no WhatsApp':'Tentar no WhatsApp (fixo)'}</button><button class="btn alt" data-act="ltel">Ligar</button>`:''}<button class="btn alt${l.fone?'':' wide'}" data-act="lcopy">Copiar texto</button></div>
@@ -544,6 +548,7 @@ const acts={
   lapr(t){const l=db.leads.find(x=>x.id===t.dataset.id);l.status='aprovado';l.hist=l.hist||[];l.hist.push({d:today(),t:'Aprovada para contato'});save();render();toast('Aprovada: '+l.empresa)},
   ldesc(t){const l=db.leads.find(x=>x.id===t.dataset.id);l.status='descartado';save();render();toast('Descartada')},
   lrest(){db.leads.forEach(l=>{if(l.status==='descartado')l.status='sugerido'});save();render()},
+  lshow(t){const c=$('#ld-send');if(c)c.hidden=false;t.closest('.actions').remove()},
   lwa(){const l=db.leads.find(x=>x.id===editLead);const tx=$('#ld-txt').value;leadSent(l,'WhatsApp: '+MSGN[$('#ld-tpl').value]);closeSheet();render();openExt('https://wa.me/'+waNum(l.fone)+'?text='+encodeURIComponent(tx))},
   ltel(){const l=db.leads.find(x=>x.id===editLead);leadSent(l,'Ligação');closeSheet();render();openExt('tel:+'+waNum(l.fone))},
   lcopy(){
