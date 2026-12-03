@@ -277,7 +277,8 @@ function vCfg(){
     <button class="btn" data-act="backup">Ver e copiar backup</button>
     <label>Restaurar de um backup<textarea id="s-restore" placeholder="Cole aqui o texto do backup"></textarea></label>
     <button class="btn alt" data-act="restore">Restaurar (substitui os dados atuais)</button>
-  </div>`;
+  </div>
+  <p class="note" style="text-align:center">Versão do app: ${esc(window.APP_V||'teste')}</p>`;
 }
 /* ---------- prospecção ---------- */
 const ATIVO=['contatado','respondeu','proposta'];
